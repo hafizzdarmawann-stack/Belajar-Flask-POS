@@ -1,0 +1,29 @@
+pos-app/
+│
+├── app.py                    # File utama aplikasi
+├── requirements.txt          # Dependencies
+│
+├── static/
+│   ├── css/
+│   │   └── style.css
+│   └── js/
+│       └── main.js
+│
+├── templates/
+│   ├── base.html            # Template dasar
+│   ├── index.html           # Dashboard
+│   ├── products/
+│   │   ├── list.html        # Daftar produk
+│   │   ├── add.html         # Tambah produk
+│   │   └── edit.html        # Edit produk
+│   ├── categories/
+│   │   ├── list.html        # Daftar kategori
+│   │   ├── add.html         # Tambah kategori
+│   │   └── edit.html        # Edit kategori
+│   ├── pos/
+│   │   └── terminal.html    # Terminal POS
+│   └── reports/
+│       └── sales.html       # Laporan penjualan
+│
+└── instance/
+    └── pos.db               # Database SQLite
