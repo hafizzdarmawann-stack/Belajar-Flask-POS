@@ -8,7 +8,7 @@ app = Flask(__name__)
 
 # Konfigurasi database
 app.config['SECRET_KEY'] = 'rahasia-pos-2024'
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite://pos.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///pos.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 # initialisasi SQLAlchemy
@@ -37,15 +37,15 @@ class Product(db.Model):
     """Tabek untuk data produk"""
     __tablename__ = 'products'
     
-    id = db.Column(db.Integer, primary_ke=True)
+    id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(200), nullable=False)
     barcode = db.Column(db.String(50), unique=True, nullable=True)
     price = db.Column(db.Float, nullable=False)
-    cost_price = db.Column(db.Floatt, nullable=False)
+    cost_price = db.Column(db.Float, nullable=False)
     stock = db.Column(db.Integer, default=0)
     category_id = db.Column(db.Integer, db.ForeignKey('categories.id'), nullable=True) 
     is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, dafault=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow) 
     
     def __repr__(self):
@@ -80,7 +80,7 @@ class Transaction(db.Model):
     payment_method = db.Column(db.String(50), default='Tunai')
     payment_amount = db.Column(db.Float, default = 0)
     change_amount = db.Column(db.Float, default = 0)
-    status = db.Column(db.String(20), default='complated')
+    status = db.Column(db.String(20), default='completed')
     
     # Relationship dengan detail transaksi
     details = db.relationship('TransactionDetail', backref='transaction', lazy=True, cascade='all, delete-orphan')
@@ -106,7 +106,7 @@ class TransactionDetail(db.Model):
 
 # Placeholder route
 @app.route('/')
-def iindex():
+def index():
     return '<h1>POST System</h1><p>Aplikasi sedang dalam pengembaangan....</p>'
 
 if __name__ == '__main__':
