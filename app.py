@@ -1,7 +1,9 @@
 # app.py - KOnfigurasu dasar flask
-from flask import Flask, render_template, request, redirect, url_for,flash
+from flask import Flask, render_template, request, redirect, url_for,flash,jsonify
 from flask_sqlalchemy import SQLAlchemy
-from datetime import datetime
+from sqlalchemy import or_
+from datetime import datetime, date
+import json
 
 # initial Flask
 app = Flask(__name__)
@@ -34,7 +36,7 @@ class Category(db.Model):
 
 # 2. Model Produk
 class Product(db.Model):
-    """Tabek untuk data produk"""
+    """Tabel untuk data produk"""
     __tablename__ = 'products'
     
     id = db.Column(db.Integer, primary_key=True)
@@ -52,7 +54,7 @@ class Product(db.Model):
         return f'<Product {self.name}>'
     
     def to_dict(self):
-        """"Konversi ke dictionary untuk JSON"""
+        """Konversi ke dictionary untuk JSON"""
         return {
             'id': self.id,
             'name':self.name,
@@ -109,7 +111,7 @@ class TransactionDetail(db.Model):
 # Placeholder route
 @app.route('/')
 def index():
-    return '<h1>POST System</h1><p>Aplikasi sedang dalam pengembaangan....</p>'
+    return '<h1>POST System</h1><p>Aplikasi sedang dalam pengembangan....</p>'
 
 # Route: Manajemen Kategori
 @app.route('/categories')
@@ -120,7 +122,7 @@ def category_list():
 
 @app.route('/categories/add', methods=['GET','POST'])
 def category_add():
-    """"Menambahkan kategori baru"""
+    """Menambahkan kategori baru"""
     if request.method == "POST":
         name = request.form['name']
         description = request.form.get('description','')
@@ -191,6 +193,126 @@ def category_delete(id):
     return redirect(url_for('category_list'))
 
 
+# ROUTES: POINT OF SALE TERMINAL
+@app.route('/pos')
+def pos_terminal():
+    """Halaman terminal POS untuk Kasir"""
+    products = Product.query.filter_by(is_active=True).order_by(Product.name).all()
+    return render_template('pos/terminal.html', products=products)
+
+@app.route('/api/products/search')
+def product_search():
+    """Api untuk mencari produk (Barcode/nama)"""
+    query = request.args.get('q','')
+    
+    if query:
+        products = Product.query.filter(
+            Product.is_active == True,
+            Product.stock > 0,
+            db.or_(
+                Product.name.ilike(f'%{query}%'),
+                Product.barcode.ilike(f'%{query}%')
+            )
+        ).limit(10).all()
+    else:
+        products = []
+        
+    return jsonify([product.to_dict() for product in products])
+
+@app.route('/pos/checkout', methods=['POST'])
+def pos_checkout():
+    """Proses checkout transaksi"""
+    try:
+        data = request.get_json()
+        items = data.get('items',[])
+        subtotal = float(data.get('subtotal',0))
+        discount = float(data.get('discount',0))
+        tax = float(data.get('tax',0))
+        total = float(data.get('total',0))
+        payment_amount = float(data.get('payment_amount',0))
+        payment_method = data.get('payment_method','Tunai')
+        customer_name = data.get('customer_nname','')
+        
+        if not items:
+            return jsonify({'success': False,'message':'Tidak ada item'})
+        
+        # Generate invoice
+        today = date.today()
+        date_str = today.strftime('%Y%m%d')
+        last_trans = Transaction.query.filter(
+            Transaction.invoice_number.like(f'INV-{date_str}-%')
+        ).order_by(Transaction.id.desc()).first()
+        
+        if last_trans:
+            last_num = int(last_trans.invoice_number.split('-')[-1])
+            new_num = last_num + 1
+        else:
+            new_num = 1
+            
+        invoice_number = f'INV-{date_str}-{new_num:04d}'
+        
+        # Hitung diskon dan pajak
+        discount_amount = subtotal * (discount / 100)
+        tax_amount = (subtotal - discount_amount) * (tax / 100)
+        change_amount = payment_amount - total
+        
+        
+        # Buat Transaksi 
+        transaction = Transaction(
+            invoice_number = invoice_number,
+            customer_name=customer_name if customer_name else None,
+            subtotal= subtotal,
+            discount=discount,
+            discount_amount=discount_amount,
+            tax=tax,
+            tax_amount=tax_amount,
+            total=total,
+            payment_method=payment_method,
+            payment_amount=payment_amount,
+            change_amount=change_amount
+        )
+        
+        db.session.add(transaction)
+        
+        # Proses Items
+        for item in items:
+            product_id = int(item['product_id'])
+            quantity = int(item['quantity'])
+            price = float(item['price'])
+            
+            product = Product.query.get(product_id)
+            if not product or product.stock < quantity:
+                db.session.rollback()
+                return jsonify({
+                    'success':False,
+                    'message': f'Stok {product.name} tidak cukup!' if product else 'Produk tidak ditemukan'
+                })
+            
+            product.stock -= quantity
+            detail = TransactionDetail(
+                transaction=transaction,
+                product_id=product_id,
+                product_name=product.name,
+                price=price,
+                quantity=quantity,
+                subtotal=price*quantity
+            )
+            
+            db.session.add(detail)
+            
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'message': 'Transaksi berhasil!',
+            'transaction_id':transaction.id,
+            'invoice_number': invoice_number,
+            'change_amount': change_amount
+        })
+        
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success':False, 'message': f'Error:{str(e)}'})
 
 if __name__ == '__main__':
     with app.app_context():
