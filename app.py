@@ -1,5 +1,5 @@
 # app.py - KOnfigurasu dasar flask
-from flask import Flask
+from flask import Flask, render_template, request, redirect, url_for,flash
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 
@@ -103,11 +103,94 @@ class TransactionDetail(db.Model):
     
     def __repr__(self):
         return f'<TransactionDetail {self.product_name} x {self.quantity}>'
+    
+    
 
 # Placeholder route
 @app.route('/')
 def index():
     return '<h1>POST System</h1><p>Aplikasi sedang dalam pengembaangan....</p>'
+
+# Route: Manajemen Kategori
+@app.route('/categories')
+def category_list():
+    """Menampilkan daftar semua kategori"""
+    categories = Category.query.order_by(Category.name).all()
+    return render_template('categories/list.html', categories=categories)
+
+@app.route('/categories/add', methods=['GET','POST'])
+def category_add():
+    """"Menambahkan kategori baru"""
+    if request.method == "POST":
+        name = request.form['name']
+        description = request.form.get('description','')
+        
+        if not name:
+            flash('Nama kategori wajib diisi !','danger')
+            return redirect(url_for('category_add'))
+        
+        existing = Category.query.filter_by(name=name).first()
+        if existing:
+            flash('Kategori sudah ada!', 'danger')
+            return redirect(url_for('category_add'))
+        
+        category = Category(name=name, description=description)
+        try:
+            db.session.add(category)
+            db.session.commit()
+            flash('Kategori berhasil ditambahkan !','success')
+            return redirect(url_for('category_list'))
+        
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error: {str(e)}','danger')
+    
+    return render_template('categories/add.html')
+
+@app.route('/categories/edit/<int:id>', methods=['GET','POST'])
+def category_edit(id):
+    """Mengedit kategori"""
+    category = Category.query.get_or_404(id)
+    
+    if request.method == "POST":
+        category.name = request.form['name']
+        category.description = request.form.get('description')
+        
+        if not category.name:
+            flash('Nama kategori wajib di isi','danger')
+            return redirect(url_for('category_edit',id=id))
+        
+        
+        try:
+            db.session.commit()
+            flash('Kategori berhasil di update!','success')
+            return redirect(url_for('category_list'))
+        
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error: {str(e)}','danger')
+    
+    return render_template('categories/edit.html', category = category)
+
+@app.route('/categories/delete/<int:id>')
+def category_delete(id):
+    """Menghapus kategori"""
+    category = Category.query.get_or_404(id)
+    
+    if category.products:
+        flash('Kategori tidak bisa dihapus kerana masih memiliki produk !!','danger')
+        return redirect(url_for('category_list'))
+    
+    try:
+        db.session.delete(category)
+        db.session.commit()
+        flash('Kategori berhasil dihapus!','danger')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error: {str(e)}', 'danger')
+    return redirect(url_for('category_list'))
+
+
 
 if __name__ == '__main__':
     with app.app_context():
