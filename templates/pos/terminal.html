@@ -1,0 +1,442 @@
+{% extends "base.html" %} {% block title %}POS Terminal - POS System{% endblock
+%} {% block content %}
+<div class="row">
+  <!-- Panel Kiri: Produk -->
+  <div class="col-md-7">
+    <!-- Search Bar -->
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="input-group input-group-lg">
+          <span class="input-group-text">
+            <i class="bi bi-search"></i>
+          </span>
+          <input
+            type="text"
+            class="form-control"
+            id="productSearch"
+            placeholder="Cari produk (nama/barcode)..."
+            autofocus
+          />
+        </div>
+        <div id="searchResults" class="mt-2"></div>
+      </div>
+    </div>
+
+    <!-- Grid Produk -->
+    <div class="row" id="productGrid">
+      {% for product in products %}
+      <div class="col-md-4 col-lg-3 mb-3">
+        <div
+          class="card product-card h-100"
+          data-id="{{ product.id }}"
+          data-name="{{ product.name }}"
+          data-price="{{ product.price }}"
+          data-stock="{{ product.stock }}"
+          onclick="addToCart(this)"
+        >
+          <div class="card-body text-center">
+            <h6 class="card-title">{{ product.name }}</h6>
+            <p class="card-text text-primary fw-bold">
+              Rp {{ "{:,.0f}".format(product.price) }}
+            </p>
+            <span
+              class="badge bg-{{ 'success' if product.stock > 10 else 'danger' }}"
+            >
+              Stok: {{ product.stock }}
+            </span>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Panel Kanan: Keranjang -->
+  <div class="col-md-5">
+    <div class="card">
+      <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="bi bi-cart"></i> Keranjang Belanja</h5>
+      </div>
+      <div class="card-body">
+        <!-- Daftar Item -->
+        <div id="cartItems" style="max-height: 400px; overflow-y: auto">
+          <p class="text-center text-muted">Keranjang kosong</p>
+        </div>
+
+        <!-- Ringkasan -->
+        <hr />
+        <div id="cartSummary">
+          <div class="d-flex justify-content-between mb-2">
+            <span>Subtotal</span>
+            <span id="subtotal">Rp 0</span>
+          </div>
+          <div class="d-flex justify-content-between mb-2">
+            <span>Diskon</span>
+            <div class="input-group input-group-sm" style="width: 100px">
+              <input
+                type="number"
+                class="form-control"
+                id="discount"
+                value="0"
+                min="0"
+                max="100"
+              />
+              <span class="input-group-text">%</span>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between mb-2">
+            <span>Pajak</span>
+            <div class="input-group input-group-sm" style="width: 100px">
+              <input
+                type="number"
+                class="form-control"
+                id="tax"
+                value="0"
+                min="0"
+                max="100"
+              />
+              <span class="input-group-text">%</span>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between fw-bold fs-5">
+            <span>Total</span>
+            <span id="total">Rp 0</span>
+          </div>
+        </div>
+
+        <!-- Metode Pembayaran -->
+        <div class="mt-3">
+          <label class="form-label">Metode Pembayaran</label>
+          <select class="form-select" id="paymentMethod">
+            <option value="Tunai">Tunai</option>
+            <option value="Debit">Kartu Debit</option>
+            <option value="Kredit">Kartu Kredit</option>
+            <option value="QRIS">QRIS</option>
+          </select>
+        </div>
+
+        <!-- Nama Pelanggan -->
+        <div class="mt-2">
+          <label class="form-label">Nama Pelanggan (opsional)</label>
+          <input
+            type="text"
+            class="form-control"
+            id="customerName"
+            placeholder="Nama pelanggan"
+          />
+        </div>
+
+        <!-- Tombol Checkout -->
+        <button class="btn btn-success btn-lg w-100 mt-3" onclick="checkout()">
+          <i class="bi bi-check-circle"></i> Proses Pembayaran
+        </button>
+        <button class="btn btn-outline-danger w-100 mt-2" onclick="clearCart()">
+          <i class="bi bi-trash"></i> Kosongkan Keranjang
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pembayaran -->
+<div class="modal fade" id="paymentModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="bi bi-cash"></i> Pembayaran</h5>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="modal"
+        ></button>
+      </div>
+      <div class="modal-body">
+        <h3 class="text-center">Total: <span id="modalTotal">Rp 0</span></h3>
+
+        <div class="mb-3">
+          <label class="form-label">Jumlah Bayar</label>
+          <div class="input-group input-group-lg">
+            <span class="input-group-text">Rp</span>
+            <input
+              type="number"
+              class="form-control"
+              id="paymentAmount"
+              onkeyup="calculateChange()"
+            />
+          </div>
+        </div>
+
+        <div class="text-center">
+          <h4>
+            Kembalian: <span id="changeAmount" class="text-success">Rp 0</span>
+          </h4>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+          Batal
+        </button>
+        <button
+          type="button"
+          class="btn btn-success"
+          onclick="processPayment()"
+        >
+          <i class="bi bi-check-lg"></i> Bayar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %} {% block extra_js %}
+<script>
+  let cart = [];
+
+  // Fungsi tambah ke keranjang
+  function addToCart(element) {
+    const id = element.dataset.id;
+    const name = element.dataset.name;
+    const price = parseFloat(element.dataset.price);
+    const stock = parseInt(element.dataset.stock);
+
+    // Cek apakah produk sudah ada di keranjang
+    const existing = cart.find((item) => item.id === id);
+
+    if (existing) {
+      if (existing.quantity >= stock) {
+        alert("Stok tidak mencukupi!");
+        return;
+      }
+      existing.quantity++;
+      existing.subtotal = existing.quantity * existing.price;
+    } else {
+      cart.push({
+        id: id,
+        product_id: id,
+        name: name,
+        price: price,
+        quantity: 1,
+        subtotal: price,
+      });
+    }
+
+    updateCartDisplay();
+  }
+
+  // Fungsi update tampilan keranjang
+  function updateCartDisplay() {
+    const cartItems = document.getElementById("cartItems");
+
+    if (cart.length === 0) {
+      cartItems.innerHTML =
+        '<p class="text-center text-muted">Keranjang kosong</p>';
+    } else {
+      let html = "";
+      cart.forEach((item, index) => {
+        html += `
+                <div class="d-flex justify-content-between align-items-center mb-2 p-2 border rounded">
+                    <div>
+                        <strong>${item.name}</strong><br>
+                        <small>Rp ${item.price.toLocaleString("id-ID")} x ${item.quantity}</small>
+                    </div>
+                    <div>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="updateQuantity(${index}, -1)">-</button>
+                        <span class="mx-2">${item.quantity}</span>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="updateQuantity(${index}, 1)">+</button>
+                        <button class="btn btn-sm btn-danger ms-2" onclick="removeItem(${index})">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+      });
+      cartItems.innerHTML = html;
+    }
+
+    updateSummary();
+  }
+
+  // Fungsi update ringkasan
+  function updateSummary() {
+    const subtotal = cart.reduce((sum, item) => sum + item.subtotal, 0);
+    const discount = parseFloat(document.getElementById("discount").value) || 0;
+    const tax = parseFloat(document.getElementById("tax").value) || 0;
+
+    const discountAmount = subtotal * (discount / 100);
+    const taxAmount = (subtotal - discountAmount) * (tax / 100);
+    const total = subtotal - discountAmount + taxAmount;
+
+    document.getElementById("subtotal").textContent =
+      "Rp " + subtotal.toLocaleString("id-ID");
+    document.getElementById("total").textContent =
+      "Rp " + total.toLocaleString("id-ID");
+  }
+
+  // Fungsi checkout
+  function checkout() {
+    if (cart.length === 0) {
+      alert("Keranjang masih kosong!");
+      return;
+    }
+
+    const total = calculateTotal();
+    document.getElementById("modalTotal").textContent =
+      "Rp " + total.toLocaleString("id-ID");
+    document.getElementById("paymentAmount").value = "";
+    document.getElementById("changeAmount").textContent = "Rp 0";
+
+    const modal = new bootstrap.Modal(document.getElementById("paymentModal"));
+    modal.show();
+  }
+
+  // Fungsi hitung kembalian
+  function calculateChange() {
+    const total = calculateTotal();
+    const payment =
+      parseFloat(document.getElementById("paymentAmount").value) || 0;
+    const change = payment - total;
+
+    document.getElementById("changeAmount").textContent =
+      "Rp " + Math.max(0, change).toLocaleString("id-ID");
+
+    if (change >= 0) {
+      document.getElementById("changeAmount").classList.remove("text-danger");
+      document.getElementById("changeAmount").classList.add("text-success");
+    } else {
+      document.getElementById("changeAmount").classList.remove("text-success");
+      document.getElementById("changeAmount").classList.add("text-danger");
+    }
+  }
+
+  // Fungsi hitung total
+  function calculateTotal() {
+    const subtotal = cart.reduce((sum, item) => sum + item.subtotal, 0);
+    const discount = parseFloat(document.getElementById("discount").value) || 0;
+    const tax = parseFloat(document.getElementById("tax").value) || 0;
+
+    const discountAmount = subtotal * (discount / 100);
+    const taxAmount = (subtotal - discountAmount) * (tax / 100);
+
+    return subtotal - discountAmount + taxAmount;
+  }
+
+  // Fungsi proses pembayaran
+  function processPayment() {
+    const total = calculateTotal();
+    const payment =
+      parseFloat(document.getElementById("paymentAmount").value) || 0;
+
+    if (payment < total) {
+      alert("Pembayaran kurang!");
+      return;
+    }
+
+    const data = {
+      items: cart.map((item) => ({
+        product_id: item.product_id,
+        quantity: item.quantity,
+        price: item.price,
+      })),
+      subtotal: cart.reduce((sum, item) => sum + item.subtotal, 0),
+      discount: parseFloat(document.getElementById("discount").value) || 0,
+      tax: parseFloat(document.getElementById("tax").value) || 0,
+      total: total,
+      payment_amount: payment,
+      payment_method: document.getElementById("paymentMethod").value,
+      customer_name: document.getElementById("customerName").value,
+    };
+
+    fetch("/pos/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success) {
+          alert(
+            `Transaksi berhasil!\nInvoice: ${data.invoice_number}\nKembalian: Rp ${data.change_amount.toLocaleString("id-ID")}`,
+          );
+          clearCart();
+          const modal = bootstrap.Modal.getInstance(
+            document.getElementById("paymentModal"),
+          );
+          modal.hide();
+          location.reload();
+        } else {
+          alert("Error: " + data.message);
+        }
+      })
+      .catch((error) => {
+        alert("Error: " + error);
+      });
+  }
+
+  // Fungsi helper
+  function updateQuantity(index, delta) {
+    cart[index].quantity += delta;
+    if (cart[index].quantity <= 0) {
+      cart.splice(index, 1);
+    } else {
+      cart[index].subtotal = cart[index].quantity * cart[index].price;
+    }
+    updateCartDisplay();
+  }
+
+  function removeItem(index) {
+    cart.splice(index, 1);
+    updateCartDisplay();
+  }
+
+  function clearCart() {
+    if (confirm("Yakin ingin mengosongkan keranjang?")) {
+      cart = [];
+      updateCartDisplay();
+    }
+  }
+
+  // Event listeners
+  document.getElementById("discount").addEventListener("input", updateSummary);
+  document.getElementById("tax").addEventListener("input", updateSummary);
+
+  // Search product
+  document
+    .getElementById("productSearch")
+    .addEventListener("input", function () {
+      const query = this.value;
+      if (query.length < 2) {
+        document.getElementById("productGrid").style.display = "";
+        document.getElementById("searchResults").innerHTML = "";
+        return;
+      }
+
+      fetch(`/api/products/search?q=${query}`)
+        .then((response) => response.json())
+        .then((products) => {
+          document.getElementById("productGrid").style.display = "none";
+          let html = '<div class="list-group">';
+          products.forEach((product) => {
+            html += `
+                    <a href="#" class="list-group-item list-group-item-action" 
+                       onclick="quickAdd(${product.id}, '${product.name}', ${product.price}, ${product.stock})">
+                        <div class="d-flex justify-content-between">
+                            <strong>${product.name}</strong>
+                            <span>Rp ${product.price.toLocaleString("id-ID")}</span>
+                        </div>
+                        <small>Stok: ${product.stock}</small>
+                    </a>
+                `;
+          });
+          html += "</div>";
+          document.getElementById("searchResults").innerHTML = html;
+        });
+    });
+
+  function quickAdd(id, name, price, stock) {
+    const dummy = { dataset: { id, name, price, stock } };
+    addToCart(dummy);
+    document.getElementById("productSearch").value = "";
+    document.getElementById("searchResults").innerHTML = "";
+    document.getElementById("productGrid").style.display = "";
+  }
+</script>
+{% endblock %}
